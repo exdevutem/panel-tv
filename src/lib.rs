@@ -11,3 +11,4 @@ pub struct AppState {
 pub fn app(state: AppState) -> axum::Router {
     web::router().with_state(state)
 }
+pub mod store;
