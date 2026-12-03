@@ -4,6 +4,7 @@ pub mod ha;
 pub mod model;
 pub mod notion;
 pub mod panel;
+pub mod service;
 pub mod store;
 pub mod web;
 

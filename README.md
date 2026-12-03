@@ -42,3 +42,13 @@ cargo run --release
 ```
 Docker: `docker build -t panel-tv . && docker run -p 8080:8080 -v panel-data:/data --env-file .env panel-tv`.
 Pruebas: `cargo test`.
+
+## Instalar como servicio (Debian/Ubuntu con systemd)
+Compila (`cargo build --release`), copia `target/release/panel-tv` a la VM y, como root:
+```bash
+sudo ./panel-tv install-service [--env-file /ruta/.env] [--user nombre]
+```
+Copia el binario a `/usr/local/bin`, crea el usuario `panel-tv`, guarda los datos en `/var/lib/panel-tv`,
+las variables en `/etc/panel-tv/panel-tv.env` (si ya existe no se toca; sin `--env-file` usa `./.env`),
+registra la unidad systemd, la activa al arranque y la inicia. Reinstalar actualiza el binario.
+Logs: `journalctl -u panel-tv -f`. Quitar: `sudo panel-tv uninstall-service [--purge]`.
