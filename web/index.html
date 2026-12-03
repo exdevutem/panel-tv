@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel ExDev · Club de Desarrollo Experimental UTEM</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="stage">
+  <header>
+    <div class="brand"><img src="/img/brand.svg" alt="ExDev"></div>
+    <div class="hdr-right">
+      <div class="demo-badge" id="demoBadge">Datos de ejemplo</div>
+      <div class="clock"><div id="time">--:--</div><div id="date">&nbsp;</div></div>
+    </div>
+  </header>
+
+  <!-- Los widgets (web/widgets/*.js) se insertan aquí según el orden y la visibilidad configurados en /admin -->
+  <main>
+    <div class="col"></div>
+    <div class="col"></div>
+    <div class="col"></div>
+  </main>
+
+  <footer>
+    <img class="wm" src="/img/wordmark.svg" alt="">
+    <div class="status" id="status"></div>
+  </footer>
+</div>
+<script type="module" src="/core.js"></script>
+</body>
+</html>
