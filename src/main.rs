@@ -2,6 +2,12 @@ use panel_tv::{app, config::Config, AppState};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("healthcheck") {
+        // Usado por HEALTHCHECK del Dockerfile: la imagen no trae curl
+        let port = std::env::var("PORT").unwrap_or_else(|_| "8080".into());
+        let ok = reqwest::get(format!("http://127.0.0.1:{port}/")).await.map(|r| r.status().is_success()).unwrap_or(false);
+        std::process::exit(if ok { 0 } else { 1 });
+    }
     tracing_subscriber::fmt::init();
     let cfg = Config::from_env();
     let port = cfg.port;

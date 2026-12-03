@@ -1,22 +1,25 @@
-FROM python:3.12-slim
-
-# tzdata (Python) es necesario para zoneinfo en imágenes slim
-COPY --from=ghcr.io/astral-sh/uv:0.5 /uv /usr/local/bin/uv
+# --- compilación ---
+FROM rust:1-bookworm AS build
 WORKDIR /app
-COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project
+COPY Cargo.toml Cargo.lock ./
+# Compila primero las dependencias para aprovechar la caché de capas
+RUN mkdir src && echo 'fn main() {}' > src/main.rs && echo '' > src/lib.rs \
+    && mkdir web && touch web/index.html && cargo build --release; \
+    rm -rf src web
+COPY src ./src
+COPY web ./web
+RUN touch src/main.rs src/lib.rs && cargo build --release
 
-COPY bridge.py panel.html ./
-
-ENV PATH="/app/.venv/bin:$PATH" \
-    PYTHONUNBUFFERED=1 \
-    PORT=8080
+# --- imagen final ---
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --no-create-home panel \
+    && mkdir /data && chown panel /data
+COPY --from=build /app/target/release/panel-tv /usr/local/bin/panel-tv
+ENV PORT=8080 DATA_DIR=/data
+VOLUME /data
 EXPOSE 8080
-
-RUN useradd --system --no-create-home panel
 USER panel
-
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
-  CMD python -c "import os,urllib.request;urllib.request.urlopen('http://127.0.0.1:'+os.environ.get('PORT','8080')+'/')" || exit 1
-
-CMD ["python", "bridge.py"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["panel-tv", "healthcheck"]
+CMD ["panel-tv"]
