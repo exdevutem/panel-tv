@@ -27,3 +27,26 @@ async fn serves_index_at_root() {
     let res = app.oneshot(Request::get("/nope").body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(res.status(), StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn embeds_all_widget_files() {
+    let app = panel_tv::web::router();
+    for f in ["music", "room", "events", "birthdays", "members"] {
+        let res = app.clone().oneshot(Request::get(format!("/widgets/{f}.js")).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "{f}");
+        assert!(res.headers()["content-type"].to_str().unwrap().contains("javascript"), "{f}");
+    }
+    for f in ["/core.js", "/util.js", "/demo.js", "/style.css", "/img/iso.svg", "/fonts/inter-700.woff2"] {
+        let res = app.clone().oneshot(Request::get(f).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "{f}");
+    }
+}
+
+#[tokio::test]
+async fn index_has_no_inline_script() {
+    let app = panel_tv::web::router();
+    let res = app.oneshot(Request::get("/").body(axum::body::Body::empty()).unwrap()).await.unwrap();
+    let html = String::from_utf8(http_body_util::BodyExt::collect(res.into_body()).await.unwrap().to_bytes().to_vec()).unwrap();
+    assert!(!html.contains("<script>"), "no debe haber script inline");
+    assert!(html.contains(r#"type="module""#));
+}
