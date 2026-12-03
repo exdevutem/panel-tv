@@ -23,6 +23,7 @@ pub fn render_unit(bin: &str, user: &str, data_dir: &str, env_file: &str) -> Str
          Type=simple\n\
          User={user}\n\
          Group={user}\n\
+         WorkingDirectory={data_dir}\n\
          Environment=DATA_DIR={data_dir}\n\
          EnvironmentFile=-{env_file}\n\
          ExecStart={bin}\n\
@@ -37,6 +38,16 @@ pub fn render_unit(bin: &str, user: &str, data_dir: &str, env_file: &str) -> Str
          [Install]\n\
          WantedBy=multi-user.target\n"
     )
+}
+
+fn is_data_dir(line: &str) -> bool {
+    let l = line.trim_start();
+    l.strip_prefix("export ").unwrap_or(l).trim_start().starts_with("DATA_DIR=")
+}
+
+/// Quita `DATA_DIR` del .env copiado: en el servicio lo fija la unidad (la carpeta escribible).
+pub fn strip_data_dir(text: &str) -> String {
+    text.lines().filter(|l| !is_data_dir(l)).map(|l| format!("{l}\n")).collect()
 }
 
 fn run(cmd: &str, args: &[&str]) -> Result<()> {
@@ -102,10 +113,14 @@ pub fn install(args: &[String]) -> Result<()> {
     std::fs::create_dir_all(ENV_DIR)?;
     if Path::new(ENV_FILE).exists() {
         println!("• {ENV_FILE} ya existe, no se modifica");
+        if std::fs::read_to_string(ENV_FILE).map(|t| t.lines().any(is_data_dir)).unwrap_or(false) {
+            println!("  ⚠ define DATA_DIR: debe apuntar a {DATA} (o quitarlo) o el servicio no podrá escribir");
+        }
     } else {
         match &env_src {
             Some(src) => {
-                std::fs::copy(src, ENV_FILE).with_context(|| format!("copiando {}", src.display()))?;
+                let text = std::fs::read_to_string(src).with_context(|| format!("leyendo {}", src.display()))?;
+                std::fs::write(ENV_FILE, strip_data_dir(&text))?;
                 println!("✔ variables copiadas de {} a {ENV_FILE}", src.display());
             }
             None => {
@@ -151,7 +166,12 @@ pub fn uninstall(args: &[String]) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::render_unit;
+    use super::{render_unit, strip_data_dir};
+
+    #[test]
+    fn strips_data_dir_only() {
+        assert_eq!(strip_data_dir("A=1\nDATA_DIR=./data\n export DATA_DIR=/x\nB=2\n"), "A=1\nB=2\n");
+    }
 
     #[test]
     fn unit_has_expected_fields() {
@@ -160,6 +180,7 @@ mod tests {
         assert!(u.contains("User=panel-tv\n"));
         assert!(u.contains("Environment=DATA_DIR=/var/lib/panel-tv\n"));
         assert!(u.contains("EnvironmentFile=-/etc/panel-tv/panel-tv.env\n"));
+        assert!(u.contains("WorkingDirectory=/var/lib/panel-tv\n"));
         assert!(u.contains("Restart=always\n"));
         assert!(u.contains("WantedBy=multi-user.target\n"));
     }
