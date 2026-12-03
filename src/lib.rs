@@ -18,6 +18,7 @@ pub struct AppState {
     pub cache: Arc<cache::Cache>,
     pub room: Arc<Mutex<Option<model::Room>>>,
     pub calendar: Arc<dyn panel::CalendarSource>,
+    pub google: Arc<google::Google>,
     pub http: reqwest::Client,
     pub secret: Arc<String>,
 }
@@ -36,14 +37,21 @@ impl AppState {
                 s
             })
         };
+        let store = Arc::new(store);
+        let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(15)).build().unwrap();
+        let google = Arc::new(google::Google::new(cfg.clone(), store.clone(), http.clone()));
         AppState {
             notion: Arc::new(notion::Notion::new(cfg.clone())),
-            calendar: Arc::new(panel::HaCalendar { cfg: cfg.clone(), ha: ha.clone() }),
+            calendar: Arc::new(google::GoogleCalendar {
+                google: google.clone(),
+                fallback: panel::HaCalendar { cfg: cfg.clone(), ha: ha.clone() },
+            }),
+            google,
             ha,
-            store: Arc::new(store),
+            store,
             cache: Arc::new(cache::Cache::default()),
             room: Arc::new(Mutex::new(None)),
-            http: reqwest::Client::builder().timeout(std::time::Duration::from_secs(15)).build().unwrap(),
+            http,
             secret: Arc::new(secret),
             cfg,
         }
@@ -59,3 +67,4 @@ pub fn app(state: AppState) -> axum::Router {
 }
 pub mod auth;
 pub mod session;
+pub mod google;

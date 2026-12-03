@@ -76,6 +76,8 @@ pub struct TokenResponse {
     pub access_token: String,
     #[serde(default)]
     pub refresh_token: Option<String>,
+    #[serde(default)]
+    pub expires_in: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -215,7 +217,28 @@ async fn callback(State(st): State<AppState>, headers: HeaderMap, Query(p): Quer
     let Some(code) = p.code.as_deref().filter(|_| p.error.is_none()) else {
         return page(StatusCode::BAD_REQUEST, "Google no entregó un código de acceso.");
     };
-    let _ = mode; // el modo "connect" se agrega en la tarea 7
+    if mode == "connect" {
+        // Conectar el panel: solo con sesión de administrador vigente y cuenta exdev@utem.cl
+        let is_admin = cookie_value(&headers, SESSION_COOKIE)
+            .and_then(|t| Session::verify(&t, &st.secret, now()))
+            .is_some_and(|s| role_for(&st.store, &s.email) == Some(Role::Admin));
+        if !is_admin {
+            return page(StatusCode::FORBIDDEN, "Solo el administrador puede conectar el panel.");
+        }
+        return match st.google.finish_connect(code).await {
+            Ok(_) => {
+                st.cache.clear("events");
+                let g = st.google.clone();
+                tokio::spawn(async move {
+                    if let Err(e) = g.sync_contacts().await {
+                        tracing::warn!("sincronización inicial de contactos falló: {e}");
+                    }
+                });
+                (AppendHeaders([(header::SET_COOKIE, clear_state)]), Redirect::to("/admin")).into_response()
+            }
+            Err(e) => page(StatusCode::FORBIDDEN, &format!("No se pudo conectar el panel: {e}")),
+        };
+    }
     let tok = match exchange_code(&st.cfg, &st.http, code).await {
         Ok(t) => t,
         Err(_) => return page(StatusCode::BAD_GATEWAY, "No se pudo completar el inicio de sesión con Google."),

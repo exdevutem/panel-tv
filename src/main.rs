@@ -7,6 +7,7 @@ async fn main() -> anyhow::Result<()> {
     let port = cfg.port;
     let store = panel_tv::store::Store::open(&cfg.data_dir)?;
     let state = AppState::new(cfg, store);
+    panel_tv::google::spawn_contact_sync(state.google.clone());
     let addr = format!("0.0.0.0:{port}");
     tracing::info!("Panel ExDev en http://{addr}/");
     let listener = tokio::net::TcpListener::bind(&addr).await?;
