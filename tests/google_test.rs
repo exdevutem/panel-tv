@@ -136,3 +136,28 @@ async fn disconnect_forgets_everything() {
     assert_eq!(e.g.status(), GStatus::Disconnected);
     assert!(e.store.kv_get("google_calendars").is_none());
 }
+
+#[tokio::test]
+async fn expired_access_token_401_triggers_refresh_and_detects_revocation() {
+    let srv = MockServer::start().await;
+    // 1.º refresh: token válido; luego Google revoca el acceso
+    Mock::given(method("POST")).and(path("/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"access_token":"at","expires_in":3600})))
+        .up_to_n_times(1).mount(&srv).await;
+    Mock::given(method("POST")).and(path("/token"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({"error":"invalid_grant"}))).mount(&srv).await;
+    Mock::given(method("GET")).and(path("/calendar/calendars/primary/events"))
+        .respond_with(ResponseTemplate::new(401)).mount(&srv).await;
+    Mock::given(method("GET")).and(path("/api/calendars/calendar.club"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+            {"summary":"Desde HA","start":{"dateTime":"2030-01-01T10:00:00-03:00"},"end":{"dateTime":"2030-01-01T11:00:00-03:00"}}
+        ]))).mount(&srv).await;
+    let e = env(&srv, &[("HA_URL", &srv.uri()), ("HA_TOKEN", "t"), ("HA_CALENDARS", "calendar.club")]);
+    connected(&e);
+    let cal = GoogleCalendar { google: e.g.clone(), fallback: HaCalendar { cfg: e.cfg.clone(), ha: Arc::new(Ha::new(e.cfg.clone())) } };
+    match cal.events().await {
+        Source::Ok(v) => assert_eq!(v[0].title.as_deref(), Some("Desde HA")),
+        other => panic!("se esperaba HA, llegó {:?}", other.status()),
+    }
+    assert_eq!(e.g.status(), GStatus::Revoked);
+}

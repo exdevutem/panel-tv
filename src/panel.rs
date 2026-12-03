@@ -51,63 +51,75 @@ fn to_source<T>(r: anyhow::Result<T>) -> Source<T> {
     }
 }
 
+const EVENTS_MAX_STALE: Duration = Duration::from_secs(3600);
+const NOTION_MAX_STALE: Duration = Duration::from_secs(24 * 3600);
+
 async fn panel(State(st): State<AppState>) -> Response {
     let cfg = &st.cfg;
     let ha_on = !cfg.ha_token.is_empty();
 
-    let music = if ha_on && !cfg.ha_media_player.is_empty() { to_source(st.ha.music().await) } else { Source::Off };
-
-    let room = if ha_on && !cfg.ha_room_entity.is_empty() {
-        to_source(st.ha.room().await)
-    } else {
-        match st.room.lock().unwrap().clone() {
-            Some(r) => Source::Ok(r),
-            None => Source::Off,
+    let music = async {
+        if ha_on && !cfg.ha_media_player.is_empty() { to_source(st.ha.music().await) } else { Source::Off }
+    };
+    let room = async {
+        if ha_on && !cfg.ha_room_entity.is_empty() {
+            to_source(st.ha.room().await)
+        } else {
+            match st.room.lock().unwrap().clone() {
+                Some(r) => Source::Ok(r),
+                None => Source::Off,
+            }
         }
     };
-
-    let events = {
+    // Eventos: si la fuente falla se muestran los últimos datos buenos (máx. 1 h) pero con estado "error"
+    let events = async {
         let cal = st.calendar.clone();
-        match st.cache.get_or_refresh("events", Duration::from_secs(60), async move {
-            match cal.events().await {
-                Source::Ok(v) => Ok(Some(v)),
-                Source::Off => Ok(None),
-                Source::Error(e) => Err(anyhow::anyhow!(e)),
-            }
-        }).await {
-            Ok(Some(v)) => Source::Ok(v),
-            Ok(None) => Source::Off,
-            Err(e) => Source::Error(e.to_string()),
+        match st
+            .cache
+            .fetch("events", Duration::from_secs(60), EVENTS_MAX_STALE, async move {
+                match cal.events().await {
+                    Source::Ok(v) => Ok(Some(v)),
+                    Source::Off => Ok(None),
+                    Source::Error(e) => Err(anyhow::anyhow!(e)),
+                }
+            })
+            .await
+        {
+            Ok((Some(v), false)) => (Some(v), "ok"),
+            Ok((Some(v), true)) => (Some(v), "error"),
+            Ok((None, _)) => (None, "off"),
+            Err(_) => (None, "error"),
         }
     };
-
-    let (mut birthdays, mut members, notion_status) = (Value::Null, Value::Null, "off");
-    let mut notion_status = notion_status.to_string();
-    if !cfg.notion_token.is_empty() {
-        let n = st.notion.clone();
-        match st.cache.get_or_refresh("notion", Duration::from_secs(600), async move { n.query().await }).await {
-            Ok(rows) => {
-                let (b, m) = notion::parse_notion(&rows, Utc::now().with_timezone(&cfg.tz).date_naive());
-                birthdays = json!(b);
-                members = json!(m);
-                notion_status = "ok".into();
-            }
-            Err(_) => notion_status = "error".into(),
+    let notion_part = async {
+        if cfg.notion_token.is_empty() {
+            return (Value::Null, Value::Null, "off");
         }
-    }
+        let n = st.notion.clone();
+        match st.cache.fetch("notion", Duration::from_secs(600), NOTION_MAX_STALE, async move { n.query().await }).await {
+            Ok((rows, stale)) => {
+                let (b, m) = notion::parse_notion(&rows, Utc::now().with_timezone(&cfg.tz).date_naive());
+                (json!(b), json!(m), if stale { "error" } else { "ok" })
+            }
+            Err(_) => (Value::Null, Value::Null, "error"),
+        }
+    };
+    // Las fuentes se consultan en paralelo: una lenta no retrasa a las demás
+    let (music, room, (events, events_status), (birthdays, members, notion_status)) =
+        tokio::join!(music, room, events, notion_part);
 
     let widgets = st.store.widgets().unwrap_or_default();
     let body = json!({
         "ts": Utc::now().to_rfc3339(),
         "music": music.data(),
         "room": room.data(),
-        "events": events.data(),
+        "events": events,
         "birthdays": birthdays,
         "members": members,
         "widgets": widgets,
         "sources": {
             "music": music.status(), "room": room.status(),
-            "calendar": events.status(), "notion": notion_status,
+            "calendar": events_status, "notion": notion_status,
         },
     });
     ([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()

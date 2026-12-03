@@ -58,15 +58,19 @@ function render() {
   renderStatus();
 }
 
+let loading = false;
 async function load() {
+  if (loading) return; // no apilar peticiones si el servidor responde lento
+  loading = true;
   try {
-    const r = await fetch(CONFIG.endpoint, { cache: 'no-store' });
+    const r = await fetch(CONFIG.endpoint, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
     if (!r.ok) throw new Error(r.status);
     DATA = await r.json(); DEMO = false; BRIDGE_OK = true;
   } catch (e) {
     BRIDGE_OK = false;
     if (!DATA || DEMO) { DATA = demoData(); DEMO = true; } // sin puente: ejemplo; con puente caído: se conserva lo último
   }
+  loading = false;
   render();
 }
 

@@ -167,3 +167,15 @@ async fn admin_connects_panel_end_to_end() {
     assert_eq!(res.status(), StatusCode::OK);
     assert!(st.store.kv_get("google_refresh_token").is_none());
 }
+
+#[tokio::test]
+async fn admin_state_survives_revoked_google() {
+    let (a, st, _d) = setup(None);
+    st.store.kv_set("google_refresh_token", "r").unwrap();
+    st.store.kv_set("google_revoked", "1").unwrap();
+    let res = a.oneshot(req(Method::GET, "/admin/api/state", Some("exdev@utem.cl"), None)).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let v = json_of(res).await;
+    assert_eq!(v["google"]["status"], "revoked");
+    assert_eq!(v["calendars"].as_array().unwrap().len(), 0);
+}

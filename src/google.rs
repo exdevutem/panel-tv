@@ -133,8 +133,13 @@ impl Google {
     }
 
     async fn get(&self, url: &str) -> Result<Value> {
-        let t = self.access_token().await?;
-        Ok(self.http.get(url).bearer_auth(t).send().await?.error_for_status()?.json().await?)
+        let mut r = self.http.get(url).bearer_auth(self.access_token().await?).send().await?;
+        if r.status() == reqwest::StatusCode::UNAUTHORIZED {
+            // El access token pudo vencer o revocarse: se renueva una vez (y así se detecta invalid_grant al instante)
+            *self.token.lock().unwrap() = None;
+            r = self.http.get(url).bearer_auth(self.access_token().await?).send().await?;
+        }
+        Ok(r.error_for_status()?.json().await?)
     }
 
     fn selected_ids(&self) -> Vec<String> {
