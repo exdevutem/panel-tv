@@ -27,6 +27,14 @@ y los contactos directamente desde la cuenta del club.
 - Que RUT, teléfono u otros datos de Notion/Contactos lleguen al navegador
   (se mantiene la regla de privacidad actual; de Contactos solo se leen correo y etiquetas).
 
+## Cambio posterior (decidido por el usuario)
+Los roles y el acceso salen del **Directorio de Notion** (propiedad «Puesto de trabajo» + correo), no de
+Google Contacts. La conexión con Google queda solo para Calendar (scope `calendar.readonly`); ya no se pide
+`contacts.readonly`. Variables nuevas: `NOTION_EMAIL_PROPERTY` (por defecto `Correo`) y `ACCESS_ROLES`
+(por defecto `Miembro Activo,Trainee,Veterano`). Quien figure como «Inactivo» nunca tiene acceso. El correo se
+lee solo en el servidor para armar la lista de acceso y no se envía al navegador. Donde abajo dice
+«Google Contacts», léase «Notion».
+
 ## Acceso (decidido por el usuario)
 - `exdev@utem.cl` es administrador por defecto, fijo, no desactivable.
 - Con esa cuenta se conecta el panel: scopes `calendar.readonly` y

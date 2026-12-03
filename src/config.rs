@@ -27,8 +27,11 @@ pub struct Config {
     pub google_token_url: String,
     pub google_userinfo_url: String,
     pub google_calendar_url: String,
-    pub google_people_url: String,
     pub notion_url: String,
+    /// Propiedad del Directorio con el correo (solo servidor; nunca se envía al navegador).
+    pub notion_email_property: String,
+    /// Roles de "Puesto de trabajo" que pueden dar acceso a /admin.
+    pub access_roles: Vec<String>,
 }
 
 impl Config {
@@ -63,8 +66,13 @@ impl Config {
             google_token_url: get("GOOGLE_TOKEN_URL", "https://oauth2.googleapis.com/token"),
             google_userinfo_url: get("GOOGLE_USERINFO_URL", "https://openidconnect.googleapis.com/v1/userinfo"),
             google_calendar_url: get("GOOGLE_CALENDAR_URL", "https://www.googleapis.com/calendar/v3"),
-            google_people_url: get("GOOGLE_PEOPLE_URL", "https://people.googleapis.com/v1"),
             notion_url: get("NOTION_URL", "https://api.notion.com"),
+            notion_email_property: get("NOTION_EMAIL_PROPERTY", "Correo"),
+            access_roles: get("ACCESS_ROLES", "Miembro Activo,Trainee,Veterano")
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect(),
         }
     }
 }

@@ -26,7 +26,6 @@ fn env(srv: &MockServer, extra: &[(&str, &str)]) -> Env {
     m.insert("GOOGLE_TOKEN_URL".into(), format!("{}/token", srv.uri()));
     m.insert("GOOGLE_USERINFO_URL".into(), format!("{}/userinfo", srv.uri()));
     m.insert("GOOGLE_CALENDAR_URL".into(), format!("{}/calendar", srv.uri()));
-    m.insert("GOOGLE_PEOPLE_URL".into(), format!("{}/people", srv.uri()));
     for (k, v) in extra {
         m.insert(k.to_string(), v.to_string());
     }
@@ -98,69 +97,6 @@ async fn invalid_grant_marks_revoked_and_falls_back_to_ha() {
         other => panic!("se esperaba HA, llegó {:?}", other.status()),
     }
     assert_eq!(e.g.status(), GStatus::Revoked);
-}
-
-async fn people_mocks(srv: &MockServer, connections: serde_json::Value) {
-    Mock::given(method("GET")).and(path("/people/contactGroups"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"contactGroups":[
-            {"resourceName":"contactGroups/1","name":"Miembro Activo"},
-            {"resourceName":"contactGroups/2","name":"Trainee"},
-            {"resourceName":"contactGroups/3","name":"Veterano"},
-            {"resourceName":"contactGroups/9","name":"Proveedores"},
-            {"resourceName":"contactGroups/myContacts","name":"myContacts"}
-        ]}))).mount(srv).await;
-    Mock::given(method("GET")).and(path("/people/people/me/connections"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"connections": connections}))).mount(srv).await;
-}
-
-fn person(email: Option<&str>, groups: &[&str]) -> serde_json::Value {
-    json!({
-        "emailAddresses": email.map(|e| vec![json!({"value": e})]).unwrap_or_default(),
-        "memberships": groups.iter().map(|g| json!({"contactGroupMembership":{"contactGroupResourceName": format!("contactGroups/{g}")}})).collect::<Vec<_>>()
-    })
-}
-
-#[tokio::test]
-async fn contacts_in_two_groups_map_both() {
-    let srv = MockServer::start().await;
-    token_ok(&srv).await;
-    people_mocks(&srv, json!([person(Some("Ana@X.cl"), &["2", "3"])])).await;
-    let e = env(&srv, &[]);
-    connected(&e);
-    e.g.sync_contacts().await.unwrap();
-    e.store.set_group_enabled("Veterano", true).unwrap();
-    assert!(e.store.is_member_enabled("ana@x.cl"));
-    e.store.set_group_enabled("Veterano", false).unwrap();
-    e.store.set_group_enabled("Trainee", true).unwrap();
-    assert!(e.store.is_member_enabled("ana@x.cl"));
-}
-
-#[tokio::test]
-async fn ignores_labels_outside_the_three_groups() {
-    let srv = MockServer::start().await;
-    token_ok(&srv).await;
-    people_mocks(&srv, json!([person(Some("bea@x.cl"), &["9"])])).await;
-    let e = env(&srv, &[]);
-    connected(&e);
-    e.g.sync_contacts().await.unwrap();
-    let names: Vec<_> = e.store.groups().unwrap().into_iter().map(|g| g.name).collect();
-    assert_eq!(names, ["Miembro Activo", "Trainee", "Veterano"]);
-    for g in &names {
-        e.store.set_group_enabled(g, true).unwrap();
-    }
-    assert!(!e.store.is_member_enabled("bea@x.cl"));
-}
-
-#[tokio::test]
-async fn contacts_without_email_are_skipped() {
-    let srv = MockServer::start().await;
-    token_ok(&srv).await;
-    people_mocks(&srv, json!([person(None, &["1"]), person(Some("cris@x.cl"), &["1"])])).await;
-    let e = env(&srv, &[]);
-    connected(&e);
-    e.g.sync_contacts().await.unwrap();
-    e.store.set_group_enabled("Miembro Activo", true).unwrap();
-    assert!(e.store.is_member_enabled("cris@x.cl"));
 }
 
 #[tokio::test]

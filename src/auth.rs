@@ -228,12 +228,6 @@ async fn callback(State(st): State<AppState>, headers: HeaderMap, Query(p): Quer
         return match st.google.finish_connect(code).await {
             Ok(_) => {
                 st.cache.clear("events");
-                let g = st.google.clone();
-                tokio::spawn(async move {
-                    if let Err(e) = g.sync_contacts().await {
-                        tracing::warn!("sincronización inicial de contactos falló: {e}");
-                    }
-                });
                 (AppendHeaders([(header::SET_COOKIE, clear_state)]), Redirect::to("/admin")).into_response()
             }
             Err(e) => page(StatusCode::FORBIDDEN, &format!("No se pudo conectar el panel: {e}")),

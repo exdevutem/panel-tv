@@ -61,6 +61,7 @@ impl AppState {
 pub fn app(state: AppState) -> axum::Router {
     panel::router()
         .merge(auth::router())
+        .merge(admin::router())
         .merge(web::router())
         .layer(axum::middleware::from_fn_with_state(state.clone(), auth::check_origin))
         .with_state(state)
@@ -68,3 +69,4 @@ pub fn app(state: AppState) -> axum::Router {
 pub mod auth;
 pub mod session;
 pub mod google;
+pub mod admin;

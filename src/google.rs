@@ -2,7 +2,7 @@ use crate::auth::{authorize_url, exchange_code, userinfo};
 use crate::config::{Config, ADMIN_EMAIL};
 use crate::model::{finish_events, Event, Source};
 use crate::panel::{CalendarSource, HaCalendar};
-use crate::store::{GroupRow, Store};
+use crate::store::Store;
 use anyhow::{anyhow, Result};
 use async_trait::async_trait;
 use chrono::{Duration as Dur, NaiveDate, Utc};
@@ -11,8 +11,7 @@ use serde_json::Value;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-pub const GROUP_NAMES: [&str; 3] = ["Miembro Activo", "Trainee", "Veterano"];
-const SCOPES: &str = "openid email https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/contacts.readonly";
+const SCOPES: &str = "openid email https://www.googleapis.com/auth/calendar.readonly";
 const K_REFRESH: &str = "google_refresh_token";
 const K_REVOKED: &str = "google_revoked";
 const K_CALS: &str = "google_calendars";
@@ -192,51 +191,6 @@ impl Google {
         }
         Ok(finish_events(out, &self.cfg.tz))
     }
-
-    /// Lee las etiquetas "Miembro Activo", "Trainee" y "Veterano" y los correos de sus contactos.
-    pub async fn sync_contacts(&self) -> Result<()> {
-        let base = &self.cfg.google_people_url;
-        let g = self.get(&format!("{base}/contactGroups?pageSize=200")).await?;
-        let groups: Vec<GroupRow> = g["contactGroups"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|x| {
-                let name = x["name"].as_str()?;
-                let canon = GROUP_NAMES.iter().find(|n| n.eq_ignore_ascii_case(name))?;
-                Some(GroupRow { name: canon.to_string(), resource: x["resourceName"].as_str()?.to_string(), enabled: false })
-            })
-            .collect();
-
-        let mut members = Vec::new();
-        let mut page: Option<String> = None;
-        loop {
-            let mut url = format!("{base}/people/me/connections?personFields=emailAddresses,memberships&pageSize=1000");
-            if let Some(t) = &page {
-                url += &format!("&pageToken={}", urlencoding::encode(t));
-            }
-            let v = self.get(&url).await?;
-            for p in v["connections"].as_array().into_iter().flatten() {
-                let emails: Vec<&str> = p["emailAddresses"].as_array().into_iter().flatten().filter_map(|e| e["value"].as_str()).collect();
-                if emails.is_empty() {
-                    continue;
-                }
-                for m in p["memberships"].as_array().into_iter().flatten() {
-                    let res = m["contactGroupMembership"]["contactGroupResourceName"].as_str();
-                    if let Some(grp) = groups.iter().find(|g| Some(g.resource.as_str()) == res) {
-                        members.extend(emails.iter().map(|e| (e.to_lowercase(), grp.name.clone())));
-                    }
-                }
-            }
-            page = v["nextPageToken"].as_str().map(String::from);
-            if page.is_none() {
-                break;
-            }
-        }
-        self.store.upsert_groups(&groups)?;
-        self.store.replace_members(&members)?;
-        Ok(())
-    }
 }
 
 fn google_event(e: &Value) -> Event {
@@ -271,18 +225,4 @@ impl CalendarSource for GoogleCalendar {
         }
         self.fallback.events().await
     }
-}
-
-/// Sincroniza contactos al iniciar y cada 10 minutos mientras el panel esté conectado.
-pub fn spawn_contact_sync(google: Arc<Google>) {
-    tokio::spawn(async move {
-        loop {
-            if google.status() == GStatus::Connected {
-                if let Err(e) = google.sync_contacts().await {
-                    tracing::warn!("no se pudieron sincronizar los contactos: {e}");
-                }
-            }
-            tokio::time::sleep(Duration::from_secs(600)).await;
-        }
-    });
 }

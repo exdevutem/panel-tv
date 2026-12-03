@@ -19,7 +19,7 @@ async fn asset(Path(path): Path<String>) -> Response {
     serve(&path)
 }
 
-fn serve(path: &str) -> Response {
+pub fn serve(path: &str) -> Response {
     let path = path.trim_start_matches('/');
     let path = if path.ends_with('/') { format!("{path}index.html") } else { path.to_string() };
     match Assets::get(&path) {

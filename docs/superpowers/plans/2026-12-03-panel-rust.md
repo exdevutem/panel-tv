@@ -20,6 +20,10 @@
 - Cookie de sesión HttpOnly, SameSite=Lax, firmada con HMAC-SHA256 de `SESSION_SECRET`. SQLite con permisos 0600.
 - Sin Node ni paso de build para el frontend. Textos de interfaz en español.
 
+> **Cambio (pedido del usuario durante la ejecución):** los roles/acceso se leen de Notion
+> (`Notion::sync_access`, `parse_access`) en lugar de `Google::sync_contacts`; se elimina el scope de contactos.
+> Ver la sección «Cambio posterior» de la spec.
+
 ## Review Focus
 - Correo de sesión con otra capitalización que el del contacto: debe coincidir (comparación en minúsculas).
 - Google devuelve `email_verified=false`: se rechaza el login.
