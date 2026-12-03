@@ -29,6 +29,8 @@ pub fn render_unit(bin: &str, user: &str, data_dir: &str, env_file: &str) -> Str
          ExecStart={bin}\n\
          Restart=always\n\
          RestartSec=5\n\
+         AmbientCapabilities=CAP_NET_BIND_SERVICE\n\
+         CapabilityBoundingSet=CAP_NET_BIND_SERVICE\n\
          NoNewPrivileges=true\n\
          ProtectSystem=strict\n\
          ProtectHome=true\n\
@@ -181,6 +183,7 @@ mod tests {
         assert!(u.contains("Environment=DATA_DIR=/var/lib/panel-tv\n"));
         assert!(u.contains("EnvironmentFile=-/etc/panel-tv/panel-tv.env\n"));
         assert!(u.contains("WorkingDirectory=/var/lib/panel-tv\n"));
+        assert!(u.contains("AmbientCapabilities=CAP_NET_BIND_SERVICE\n"));
         assert!(u.contains("Restart=always\n"));
         assert!(u.contains("WantedBy=multi-user.target\n"));
     }

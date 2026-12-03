@@ -51,4 +51,5 @@ sudo ./panel-tv install-service [--env-file /ruta/.env] [--user nombre]
 Copia el binario a `/usr/local/bin`, crea el usuario `panel-tv`, guarda los datos en `/var/lib/panel-tv`,
 las variables en `/etc/panel-tv/panel-tv.env` (si ya existe no se toca; sin `--env-file` usa `./.env`),
 registra la unidad systemd, la activa al arranque y la inicia. Reinstalar actualiza el binario.
+Todo en un paso (compila e instala/actualiza): `./scripts/deploy.sh [--env-file /ruta/.env]`.
 Logs: `journalctl -u panel-tv -f`. Quitar: `sudo panel-tv uninstall-service [--purge]`.
