@@ -35,6 +35,17 @@ pub struct Config {
 }
 
 impl Config {
+    /// Carga `./.env` (si existe) sin pisar variables ya definidas en el entorno.
+    pub fn load_dotenv() {
+        if let Ok(text) = std::fs::read_to_string(".env") {
+            for (k, v) in parse_dotenv(&text) {
+                if std::env::var_os(&k).is_none() {
+                    std::env::set_var(k, v);
+                }
+            }
+        }
+    }
+
     pub fn from_env() -> Config {
         Config::from_map(&std::env::vars().collect())
     }
@@ -74,5 +85,41 @@ impl Config {
                 .filter(|s| !s.is_empty())
                 .collect(),
         }
+    }
+}
+
+/// Parsea líneas `CLAVE=valor` (admite `export `, comillas y comentarios `#`).
+pub fn parse_dotenv(text: &str) -> Vec<(String, String)> {
+    text.lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                return None;
+            }
+            let line = line.strip_prefix("export ").unwrap_or(line);
+            let (k, v) = line.split_once('=')?;
+            let k = k.trim();
+            if k.is_empty() {
+                return None;
+            }
+            let v = v.trim();
+            let v = match v.chars().next() {
+                Some(q @ ('"' | '\'')) => v[1..].split(q).next().unwrap_or("").to_string(),
+                _ => v.split(" #").next().unwrap_or("").trim().to_string(),
+            };
+            Some((k.to_string(), v))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod dotenv_tests {
+    use super::parse_dotenv;
+
+    #[test]
+    fn parses_basic_forms() {
+        let got = parse_dotenv("# c\nA=1\nexport B=\"x y\"\nC='z' \nD=v # nota\nE=\n\nsin_igual\n");
+        let got: Vec<(&str, &str)> = got.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+        assert_eq!(got, vec![("A", "1"), ("B", "x y"), ("C", "z"), ("D", "v"), ("E", "")]);
     }
 }

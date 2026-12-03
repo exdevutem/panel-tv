@@ -8,6 +8,7 @@ async fn main() -> anyhow::Result<()> {
         let ok = reqwest::get(format!("http://127.0.0.1:{port}/")).await.map(|r| r.status().is_success()).unwrap_or(false);
         std::process::exit(if ok { 0 } else { 1 });
     }
+    Config::load_dotenv();
     tracing_subscriber::fmt::init();
     let cfg = Config::from_env();
     let port = cfg.port;
