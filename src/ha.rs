@@ -58,8 +58,13 @@ pub fn normalize_ha_event(e: &Value) -> Event {
 
 impl Ha {
     pub fn new(cfg: Arc<Config>) -> Ha {
-        let http = reqwest::Client::builder().timeout(Duration::from_secs(8)).build().unwrap();
-        Ha { cfg, http }
+        let mut b = reqwest::Client::builder().timeout(Duration::from_secs(8));
+        if cfg.ha_insecure_tls {
+            // Solo este cliente (Home Assistant): Google y Notion siguen verificando el certificado.
+            tracing::warn!("HA_INSECURE_TLS activo: no se verifica el certificado TLS de Home Assistant");
+            b = b.danger_accept_invalid_certs(true);
+        }
+        Ha { cfg, http: b.build().unwrap() }
     }
 
     fn req(&self, path: &str) -> reqwest::RequestBuilder {

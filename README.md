@@ -14,6 +14,7 @@ Ver `.env.example`. Las de Home Assistant, Notion, `PANEL_KEY` y `POST /api/room
 
 | Variable | Para qué |
 |---|---|
+| `HA_INSECURE_TLS` | `true` para no verificar el certificado TLS de Home Assistant (autofirmado). Solo afecta a HA |
 | `PUBLIC_URL` | URL con la que se accede al panel (`https://panel.club.cl`); define el redirect de Google |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Cliente OAuth de Google |
 | `SESSION_SECRET` | Firma de cookies de sesión (si falta, se genera y guarda en `DATA_DIR`) |

@@ -8,6 +8,8 @@ pub const ADMIN_EMAIL: &str = "exdev@utem.cl";
 pub struct Config {
     pub ha_url: String,
     pub ha_token: String,
+    /// No verificar el certificado TLS de Home Assistant (certificados autofirmados). Solo afecta a HA.
+    pub ha_insecure_tls: bool,
     pub ha_media_player: String,
     pub ha_calendars: Vec<String>,
     pub ha_room_entity: String,
@@ -55,6 +57,7 @@ impl Config {
         Config {
             ha_url: get("HA_URL", "http://homeassistant.local:8123").trim_end_matches('/').to_string(),
             ha_token: get("HA_TOKEN", ""),
+            ha_insecure_tls: parse_bool(&get("HA_INSECURE_TLS", "")),
             ha_media_player: get("HA_MEDIA_PLAYER", ""),
             ha_calendars: get("HA_CALENDARS", "")
                 .split(',')
@@ -88,6 +91,11 @@ impl Config {
     }
 }
 
+/// `1`, `true`, `yes`, `on`, `si`, `sí` (sin distinguir mayúsculas) son verdadero; todo lo demás, falso.
+pub fn parse_bool(s: &str) -> bool {
+    matches!(s.trim().to_lowercase().as_str(), "1" | "true" | "yes" | "on" | "si" | "sí")
+}
+
 /// Parsea líneas `CLAVE=valor` (admite `export `, comillas y comentarios `#`).
 pub fn parse_dotenv(text: &str) -> Vec<(String, String)> {
     text.lines()
@@ -114,7 +122,21 @@ pub fn parse_dotenv(text: &str) -> Vec<(String, String)> {
 
 #[cfg(test)]
 mod dotenv_tests {
-    use super::parse_dotenv;
+    use super::{parse_bool, parse_dotenv, Config};
+    use std::collections::HashMap;
+
+    #[test]
+    fn ha_insecure_tls_flag() {
+        let cfg = |v: Option<&str>| {
+            let m: HashMap<String, String> = v.map(|v| ("HA_INSECURE_TLS".to_string(), v.to_string())).into_iter().collect();
+            Config::from_map(&m).ha_insecure_tls
+        };
+        assert!(!cfg(None));
+        assert!(!cfg(Some("")));
+        assert!(!cfg(Some("false")));
+        assert!(cfg(Some("true")) && cfg(Some("1")) && cfg(Some(" Yes ")));
+        assert!(!parse_bool("0") && !parse_bool("no"));
+    }
 
     #[test]
     fn parses_basic_forms() {
