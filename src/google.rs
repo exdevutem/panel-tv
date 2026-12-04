@@ -139,7 +139,13 @@ impl Google {
             *self.token.lock().unwrap() = None;
             r = self.http.get(url).bearer_auth(self.access_token().await?).send().await?;
         }
-        Ok(r.error_for_status()?.json().await?)
+        if !r.status().is_success() {
+            let status = r.status();
+            let body = r.text().await.unwrap_or_default();
+            // El cuerpo de Google trae el motivo (p. ej. accessNotConfigured, insufficientPermissions)
+            return Err(anyhow!("{status} de Google: {}", body.chars().take(400).collect::<String>()));
+        }
+        Ok(r.json().await?)
     }
 
     fn selected_ids(&self) -> Vec<String> {
