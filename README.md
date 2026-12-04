@@ -14,6 +14,7 @@ Ver `.env.example`. Las de Home Assistant, Notion, `PANEL_KEY` y `POST /api/room
 
 | Variable | Para qué |
 |---|---|
+| `LOG_LEVEL` | `error` (por defecto), `warn`, `info`, `debug`, `trace` u `off`. Con `error` se registra la causa de cada fallo de calendario, Home Assistant o Notion |
 | `HA_INSECURE_TLS` | `true` para no verificar el certificado TLS de Home Assistant (autofirmado). Solo afecta a HA |
 | `PUBLIC_URL` | URL con la que se accede al panel (`https://panel.club.cl`); define el redirect de Google |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Cliente OAuth de Google |

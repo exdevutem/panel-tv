@@ -107,10 +107,18 @@ impl Ha {
         for cal in &self.cfg.ha_calendars {
             match self.get_json(&format!("/api/calendars/{}?{}", urlencoding::encode(cal), q)).await {
                 Ok(Value::Array(a)) => out.extend(a.iter().map(normalize_ha_event)),
-                _ => failed += 1,
+                Ok(other) => {
+                    tracing::error!("calendario HA {cal}: respuesta inesperada (se esperaba una lista): {}", other.to_string().chars().take(200).collect::<String>());
+                    failed += 1;
+                }
+                Err(e) => {
+                    tracing::error!("calendario HA {cal}: {e:#}");
+                    failed += 1;
+                }
             }
         }
         if failed == self.cfg.ha_calendars.len() {
+            tracing::error!("calendario HA: fallaron los {failed} calendarios configurados");
             return Err(anyhow!("no se pudo leer ningún calendario"));
         }
         Ok(crate::model::finish_events(out, tz))

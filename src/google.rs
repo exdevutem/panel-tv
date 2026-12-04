@@ -188,7 +188,10 @@ impl Google {
             match self.get(&url).await {
                 Ok(v) => out.extend(v["items"].as_array().into_iter().flatten().filter(|e| e["status"] != "cancelled").map(google_event)),
                 Err(e) if e.is::<Revoked>() => return Err(e),
-                Err(_) => failed += 1,
+                Err(e) => {
+                    tracing::error!("calendario Google {id}: {e:#}");
+                    failed += 1;
+                }
             }
         }
         if failed == ids.len() {

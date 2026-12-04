@@ -21,7 +21,9 @@ async fn main() -> anyhow::Result<()> {
         _ => {}
     }
     Config::load_dotenv();
-    tracing_subscriber::fmt::init();
+    // LOG_LEVEL: off | error (por defecto) | warn | info | debug | trace
+    let level = std::env::var("LOG_LEVEL").ok().and_then(|v| v.trim().parse::<tracing::level_filters::LevelFilter>().ok()).unwrap_or(tracing::level_filters::LevelFilter::ERROR);
+    tracing_subscriber::fmt().with_max_level(level).init();
     let cfg = Config::from_env();
     let port = cfg.port;
     let store = panel_tv::store::Store::open(&cfg.data_dir)?;

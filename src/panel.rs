@@ -47,7 +47,10 @@ pub fn router() -> Router<AppState> {
 fn to_source<T>(r: anyhow::Result<T>) -> Source<T> {
     match r {
         Ok(v) => Source::Ok(v),
-        Err(e) => Source::Error(e.to_string()),
+        Err(e) => {
+            tracing::error!("fuente con error: {e:#}");
+            Source::Error(e.to_string())
+        }
     }
 }
 
@@ -80,7 +83,10 @@ async fn panel(State(st): State<AppState>) -> Response {
                 match cal.events().await {
                     Source::Ok(v) => Ok(Some(v)),
                     Source::Off => Ok(None),
-                    Source::Error(e) => Err(anyhow::anyhow!(e)),
+                    Source::Error(e) => {
+                        tracing::error!("calendario: {e}");
+                        Err(anyhow::anyhow!(e))
+                    }
                 }
             })
             .await
@@ -101,7 +107,10 @@ async fn panel(State(st): State<AppState>) -> Response {
                 let (b, m) = notion::parse_notion(&rows, Utc::now().with_timezone(&cfg.tz).date_naive());
                 (json!(b), json!(m), if stale { "error" } else { "ok" })
             }
-            Err(_) => (Value::Null, Value::Null, "error"),
+            Err(e) => {
+                tracing::error!("notion: {e:#}");
+                (Value::Null, Value::Null, "error")
+            }
         }
     };
     // Las fuentes se consultan en paralelo: una lenta no retrasa a las demás
